@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrendScope - GitHub Trending Repos CLI</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --green:#22c55e;--teal:#14b8a6;--lime:#84cc16;--yellow:#eab308;
+  --bg:#030f0a;--surface:rgba(20,184,166,0.08);--glass:rgba(20,184,166,0.12);
+  --glass-border:rgba(34,197,94,0.2);--text:#e2e8f0;--text-dim:#94a3b8;
+  --radius:16px;--glow:0 0 40px rgba(34,197,94,0.15);
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;line-height:1.6}
+
+/* Animated background */
+.bg-mesh{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg-mesh .orb{position:absolute;border-radius:50%;filter:blur(80px);animation:float 20s ease-in-out infinite}
+.bg-mesh .orb:nth-child(1){width:500px;height:500px;background:radial-gradient(circle,rgba(34,197,94,0.15),transparent 70%);top:-10%;left:-5%;animation-delay:0s}
+.bg-mesh .orb:nth-child(2){width:400px;height:400px;background:radial-gradient(circle,rgba(20,184,166,0.12),transparent 70%);bottom:10%;right:-5%;animation-delay:-7s}
+.bg-mesh .orb:nth-child(3){width:350px;height:350px;background:radial-gradient(circle,rgba(132,204,22,0.1),transparent 70%);top:40%;left:30%;animation-delay:-14s}
+@keyframes float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-40px) scale(1.1)}66%{transform:translate(-20px,30px) scale(0.9)}}
+
+.container{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:0 24px}
+
+/* Glass Nav */
+.glass-nav{position:fixed;top:0;left:0;right:0;z-index:100;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);background:rgba(3,15,10,0.7);border-bottom:1px solid var(--glass-border)}
+.nav-inner{max-width:1100px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+.nav-brand{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:700;text-decoration:none;color:var(--green)}
+.nav-brand svg{width:28px;height:28px}
+.nav-links{display:flex;gap:20px}
+.nav-links a{color:var(--text-dim);text-decoration:none;font-size:0.9rem;transition:color 0.3s}
+.nav-links a:hover{color:var(--green)}
+
+/* Hero */
+.hero{padding:120px 0 60px;text-align:center}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 16px;background:var(--glass);border:1px solid var(--glass-border);border-radius:999px;font-size:0.8rem;color:var(--teal);letter-spacing:1px;margin-bottom:24px}
+.hero h1{font-size:clamp(2.2rem,5vw,3.5rem);font-weight:800;line-height:1.1;margin-bottom:16px}
+.hero h1 .accent{background:linear-gradient(135deg,var(--green),var(--teal),var(--lime));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero p{font-size:1.1rem;color:var(--text-dim);max-width:600px;margin:0 auto 32px}
+
+/* Terminal block */
+.terminal{background:rgba(0,0,0,0.5);border:1px solid var(--glass-border);border-radius:var(--radius);overflow:hidden;max-width:720px;margin:0 auto 60px;text-align:left}
+.terminal-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;background:rgba(20,184,166,0.06);border-bottom:1px solid rgba(34,197,94,0.1)}
+.terminal-dot{width:12px;height:12px;border-radius:50%}
+.terminal-dot:nth-child(1){background:#ef4444}
+.terminal-dot:nth-child(2){background:#eab308}
+.terminal-dot:nth-child(3){background:#22c55e}
+.terminal-body{padding:20px;font-family:'Cascadia Code','Fira Code','SF Mono',monospace;font-size:0.82rem;line-height:1.7;overflow-x:auto}
+.terminal-body .prompt{color:var(--green)}
+.terminal-body .cmd{color:var(--text)}
+.terminal-body .flag{color:var(--teal)}
+.terminal-body .val{color:var(--lime)}
+.terminal-body .comment{color:var(--text-dim)}
+.terminal-body .num{color:var(--yellow)}
+.terminal-body .lang{color:var(--teal)}
+.terminal-body .dim{color:var(--text-dim)}
+.terminal-body .header{color:var(--green);font-weight:600}
+
+/* Features */
+.section-title{font-size:1.6rem;font-weight:700;text-align:center;margin-bottom:40px}
+.section-title .accent{color:var(--green)}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-bottom:80px}
+.feature-card{background:var(--glass);border:1px solid var(--glass-border);border-radius:var(--radius);padding:28px;backdrop-filter:blur(10px);transition:transform 0.3s,border-color 0.3s}
+.feature-card:hover{transform:translateY(-4px);border-color:var(--green)}
+.feature-icon{font-size:1.5rem;margin-bottom:12px}
+.feature-card h3{font-size:1.05rem;margin-bottom:8px;color:var(--text)}
+.feature-card p{font-size:0.9rem;color:var(--text-dim);line-height:1.5}
+
+/* Project structure */
+.structure{margin-bottom:80px}
+.tree{background:var(--glass);border:1px solid var(--glass-border);border-radius:var(--radius);padding:28px;max-width:600px;margin:0 auto;font-family:'Cascadia Code','Fira Code',monospace;font-size:0.82rem;line-height:1.9}
+.tree .dir{color:var(--green);font-weight:600}
+.tree .file{color:var(--text)}
+.tree .desc{color:var(--text-dim);font-style:italic}
+
+/* Usage section */
+.usage{margin-bottom:80px}
+.flag-table{width:100%;border-collapse:collapse;background:var(--glass);border:1px solid var(--glass-border);border-radius:var(--radius);overflow:hidden}
+.flag-table th{text-align:left;padding:12px 16px;background:rgba(34,197,94,0.1);color:var(--green);font-size:0.85rem;text-transform:uppercase;letter-spacing:1px}
+.flag-table td{padding:10px 16px;border-top:1px solid rgba(34,197,94,0.08);font-size:0.88rem}
+.flag-table td:first-child{color:var(--teal);font-family:monospace}
+.flag-table td:nth-child(2){color:var(--lime);font-family:monospace}
+
+/* Tech tags */
+.tech-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:80px}
+.tech-tag{padding:8px 18px;background:var(--glass);border:1px solid var(--glass-border);border-radius:999px;font-size:0.82rem;color:var(--teal);letter-spacing:0.5px}
+
+/* Footer */
+.footer{text-align:center;padding:40px 0;border-top:1px solid var(--glass-border);color:var(--text-dim);font-size:0.85rem}
+.footer a{color:var(--green);text-decoration:none}
+
+/* Chatbot */
+.chat-toggle{position:fixed;bottom:24px;right:24px;z-index:200;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--green),var(--teal));border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(34,197,94,0.3);transition:transform 0.3s}
+.chat-toggle:hover{transform:scale(1.1)}
+.chat-toggle svg{width:28px;height:28px;fill:#fff}
+.chat-panel{position:fixed;bottom:90px;right:24px;z-index:200;width:380px;max-height:500px;border-radius:var(--radius);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);background:rgba(3,15,10,0.9);border:1px solid var(--glass-border);display:none;flex-direction:column;box-shadow:var(--glow)}
+.chat-panel.open{display:flex}
+.chat-header{padding:16px;border-bottom:1px solid var(--glass-border);display:flex;align-items:center;justify-content:space-between}
+.chat-header h3{font-size:1rem;color:var(--green)}
+.chat-close{background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:1.3rem}
+.chat-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:200px;max-height:340px}
+.chat-msg{max-width:85%;padding:10px 14px;border-radius:12px;font-size:0.88rem;line-height:1.5}
+.chat-msg.bot{background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.15);align-self:flex-start;color:var(--text)}
+.chat-msg.user{background:rgba(20,184,166,0.15);border:1px solid rgba(20,184,166,0.2);align-self:flex-end;color:var(--text)}
+.chat-input-area{padding:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px}
+.chat-input-area input{flex:1;background:rgba(20,184,166,0.08);border:1px solid var(--glass-border);border-radius:999px;padding:10px 16px;color:var(--text);font-size:0.88rem;outline:none}
+.chat-input-area input::placeholder{color:var(--text-dim)}
+.chat-input-area input:focus{border-color:var(--green)}
+.chat-input-area button{background:var(--green);border:none;border-radius:50%;width:38px;height:38px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.chat-input-area button svg{width:18px;height:18px;fill:#fff}
+
+@media(max-width:768px){
+  .nav-links{display:none}
+  .chat-panel{width:calc(100% - 32px);right:16px;bottom:84px}
+  .features{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="bg-mesh"><div class="orb"></div><div class="orb"></div><div class="orb"></div></div>
+
+<!-- Glass Nav -->
+<nav class="glass-nav">
+  <div class="nav-inner">
+    <a href="#" class="nav-brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      TrendScope
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#usage">Usage</a>
+      <a href="#structure">Structure</a>
+      <a href="https://github.com/Kthesword/github-trending-repos" target="_blank">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-badge">GO &middot; STDLIB &middot; COBRA &middot; ZERO AUTH REQUIRED</div>
+    <h1>Discover What's<br><span class="accent">Trending on GitHub</span></h1>
+    <p>A fast, dependency-light CLI tool written in Go that surfaces trending repositories right in your terminal. Configurable time ranges, language filters, and beautiful colored output.</p>
+  </section>
+
+  <!-- Terminal -->
+  <div class="terminal">
+    <div class="terminal-bar"><span class="terminal-dot"></span><span class="terminal-dot"></span><span class="terminal-dot"></span></div>
+    <div class="terminal-body">
+      <div><span class="prompt">$</span> <span class="cmd">trending-repos</span> <span class="flag">-d</span> <span class="val">week</span> <span class="flag">-l</span> <span class="val">5</span> <span class="flag">-L</span> <span class="val">go</span></div>
+      <br>
+      <div><span class="header">  Trending on GitHub</span> <span class="dim">&middot; past 7 days (since Dec 01, 2026)</span></div>
+      <br>
+      <div><span class="dim">  #   REPOSITORY                STARS   LANGUAGE   DESCRIPTION</span></div>
+      <div><span class="dim">  ──────────────────────────────────────────────────────────────</span></div>
+      <div>  <span class="num">1</span>   <span class="cmd">acme/rocket-db</span>           <span class="num">12,345</span>  <span class="lang">Go</span>         <span class="dim">Blazing-fast key-value store</span></div>
+      <div>  <span class="num">2</span>   <span class="cmd">dev/micro-svc</span>            <span class="num">8,902</span>   <span class="lang">Go</span>         <span class="dim">Microservice framework</span></div>
+      <div>  <span class="num">3</span>   <span class="cmd">tools/go-lint</span>            <span class="num">4,117</span>   <span class="lang">Go</span>         <span class="dim">Advanced Go linter</span></div>
+      <div>  <span class="num">4</span>   <span class="cmd">web/fast-proxy</span>           <span class="num">2,010</span>   <span class="lang">Go</span>         <span class="dim">High-perf reverse proxy</span></div>
+      <div>  <span class="num">5</span>   <span class="cmd">data/stream-go</span>           <span class="num">1,540</span>   <span class="lang">Go</span>         <span class="dim">Real-time data streaming</span></div>
+      <br>
+      <div><span class="dim">  Showing 5 of 1,203 matching repositories, ranked by stars.</span></div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <section id="features">
+    <h2 class="section-title">Why <span class="accent">TrendScope</span>?</h2>
+    <div class="features">
+      <div class="feature-card">
+        <div class="feature-icon">&#9200;</div>
+        <h3>Configurable Time Range</h3>
+        <p>Choose from day, week, month, or year to discover repositories created within your preferred window.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#127760;</div>
+        <h3>Language Filtering</h3>
+        <p>Filter by any programming language — Go, Python, Rust, TypeScript, C++, Jupyter Notebook, and more.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128202;</div>
+        <h3>Beautiful Terminal Output</h3>
+        <p>Aligned, colored table with auto-detection. Colors turn off when piped, or use --no-color. ANSI-safe descriptions.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128272;</div>
+        <h3>No Auth Required</h3>
+        <p>Works without a token. Optionally set GITHUB_TOKEN for higher rate limits (30 vs 10 requests per minute).</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128736;</div>
+        <h3>Auto-Pagination</h3>
+        <p>Request up to 1,000 results with automatic pagination past 100. Stable ranking with tie-breaking by name.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">&#128737;</div>
+        <h3>Production Error Handling</h3>
+        <p>Typed errors for rate limits, network failures, and API errors with actionable hints and proper exit codes.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Usage -->
+  <section id="usage" class="usage">
+    <h2 class="section-title">Command <span class="accent">Flags</span></h2>
+    <table class="flag-table">
+      <thead><tr><th>Flag</th><th>Short</th><th>Default</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td>--duration</td><td>-d</td><td>week</td><td>Time range: day, week, month, year</td></tr>
+        <tr><td>--limit</td><td>-l</td><td>10</td><td>Results to show (1-1000)</td></tr>
+        <tr><td>--language</td><td>-L</td><td>any</td><td>Filter by primary language</td></tr>
+        <tr><td>--timeout</td><td></td><td>15s</td><td>HTTP request timeout</td></tr>
+        <tr><td>--no-color</td><td></td><td>false</td><td>Disable colored output</td></tr>
+        <tr><td>--version</td><td>-v</td><td></td><td>Print version</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Structure -->
+  <section id="structure" class="structure">
+    <h2 class="section-title">Project <span class="accent">Architecture</span></h2>
+    <div class="tree">
+      <div><span class="dir">.</span></div>
+      <div>&boxur;&boxh; <span class="file">main.go</span> <span class="desc">- Entry point</span></div>
+      <div>&boxvr;&boxh; <span class="dir">cmd/</span> <span class="desc">- CLI layer (Cobra)</span></div>
+      <div>&boxv;&ensp; &boxvr;&boxh; <span class="file">root.go</span> <span class="desc">- Flags, validation, signal handling</span></div>
+      <div>&boxv;&ensp; &boxur;&boxh; <span class="file">errors.go</span> <span class="desc">- Error messages &amp; exit codes</span></div>
+      <div>&boxvr;&boxh; <span class="dir">api/</span> <span class="desc">- GitHub HTTP client</span></div>
+      <div>&boxv;&ensp; &boxvr;&boxh; <span class="file">client.go</span> <span class="desc">- Functional options, headers</span></div>
+      <div>&boxv;&ensp; &boxvr;&boxh; <span class="file">search.go</span> <span class="desc">- Query, pagination, dedup</span></div>
+      <div>&boxv;&ensp; &boxur;&boxh; <span class="file">errors.go</span> <span class="desc">- Typed error types</span></div>
+      <div>&boxvr;&boxh; <span class="dir">models/</span> <span class="desc">- Data types &amp; domain logic</span></div>
+      <div>&boxv;&ensp; &boxvr;&boxh; <span class="file">repository.go</span> <span class="desc">- API JSON structs</span></div>
+      <div>&boxv;&ensp; &boxur;&boxh; <span class="file">period.go</span> <span class="desc">- Duration parsing</span></div>
+      <div>&boxur;&boxh; <span class="dir">formatter/</span> <span class="desc">- Terminal rendering</span></div>
+      <div>&ensp;&ensp; &boxur;&boxh; <span class="file">table.go</span> <span class="desc">- Aligned, color-aware table</span></div>
+    </div>
+  </section>
+
+  <!-- Tech tags -->
+  <div class="tech-tags">
+    <span class="tech-tag">Go 1.25+</span>
+    <span class="tech-tag">Cobra CLI</span>
+    <span class="tech-tag">GitHub Search API</span>
+    <span class="tech-tag">httptest</span>
+    <span class="tech-tag">GoReleaser</span>
+    <span class="tech-tag">Docker</span>
+    <span class="tech-tag">CI/CD</span>
+    <span class="tech-tag">Cross-Platform</span>
+    <span class="tech-tag">roadmap.sh</span>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p>TrendScope &mdash; built by <a href="https://github.com/Kthesword" target="_blank">Kthesword</a></p>
+    <p style="margin-top:8px">A solution for the <a href="https://roadmap.sh/projects/github-trending-cli" target="_blank">roadmap.sh GitHub Trending CLI</a> challenge</p>
+  </footer>
+</div>
+
+<!-- Chat Toggle -->
+<button class="chat-toggle" onclick="toggleChat()" aria-label="Open chat">
+  <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+</button>
+
+<!-- Chat Panel -->
+<div class="chat-panel" id="chatPanel">
+  <div class="chat-header">
+    <h3>TrendScope Assistant</h3>
+    <button class="chat-close" onclick="toggleChat()">&times;</button>
+  </div>
+  <div class="chat-messages" id="chatMessages">
+    <div class="chat-msg bot">Hey! I'm the TrendScope assistant. Ask me anything about this GitHub trending repos CLI tool!</div>
+  </div>
+  <div class="chat-input-area">
+    <input type="text" id="chatInput" placeholder="Ask about TrendScope..." onkeypress="if(event.key==='Enter')sendChat()">
+    <button onclick="sendChat()"><svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+  </div>
+</div>
+
+<script>
+const KB=[
+  {k:["about","what","trendscope","trending","tool","project"],a:"TrendScope (trending-repos) is a fast, dependency-light CLI tool written in Go that lists trending public GitHub repositories in your terminal. It uses the GitHub REST Search API and ranks results by star count. It supports configurable time ranges, language filtering, and beautiful colored output."},
+  {k:["feature","features","capability","what can"],a:"Key features include: configurable time ranges (day/week/month/year), result limits up to 1000 with auto-pagination, language filtering, aligned colored table output, clear error messages with hints, safe output (strips ANSI escapes), clean Ctrl+C cancellation, and optional GITHUB_TOKEN for higher rate limits."},
+  {k:["install","setup","build","download","get started"],a:"You can install TrendScope three ways: 1) Download a release binary from the GitHub Releases page. 2) Run 'go install github.com/kthesword/github-trending-repos@latest'. 3) Build from source with 'git clone', then 'go build -o trending-repos .' — requires Go 1.25+. Docker is also supported."},
+  {k:["usage","use","command","run","how to"],a:"Basic usage: 'trending-repos [flags]'. Examples: 'trending-repos' (top 10 this week), 'trending-repos -d month -l 20' (top 20 this month), 'trending-repos -L go -d day -l 5' (top 5 Go repos today). Use --no-color for plain output, pipe-friendly."},
+  {k:["flag","flags","option","argument","parameter","cli"],a:"Available flags: --duration/-d (day|week|month|year, default: week), --limit/-l (1-1000, default: 10), --language/-L (filter by language), --timeout (default: 15s), --no-color (disable colors), --version/-v, --help/-h."},
+  {k:["language","filter","go","python","rust","typescript"],a:"Use --language/-L to filter by programming language. It's case-insensitive. Examples: '-L go', '-L python', '-L rust', '-L \"c++\"', '-L \"jupyter notebook\"'. Multi-word languages need quotes."},
+  {k:["trending","how","define","algorithm","search","api"],a:"GitHub has no 'trending' endpoint, so TrendScope uses a common approximation: it searches for repositories created within the selected time window, sorted by stars (descending). The query uses 'created:>=<date> is:public' with sort=stars. It re-sorts locally for stability with name as a tie-breaker."},
+  {k:["rate","limit","token","auth","github_token"],a:"Unauthenticated: 10 search requests/minute. With GITHUB_TOKEN: 30/minute. Each run uses 1 request per 100 results. Set GITHUB_TOKEN to a personal access token (no scopes needed) for higher limits. Rate limit errors show the reset time."},
+  {k:["error","errors","handling","exit","code"],a:"TrendScope has typed errors with actionable hints: invalid flags show usage, rate limits show retry time, network errors suggest checking connectivity. Exit codes: 0 (success), 1 (runtime failure), 2 (usage error), 130 (Ctrl+C interrupted)."},
+  {k:["structure","architecture","code","design","file","folder"],a:"Project structure: main.go (entry), cmd/ (CLI/Cobra layer with flags, validation, errors), api/ (GitHub HTTP client, pagination, typed errors), models/ (repository structs, period parsing), formatter/ (aligned color-aware table). One-way deps: cmd->api, formatter->models."},
+  {k:["test","testing","coverage","httptest"],a:"Tests use net/http/httptest to simulate GitHub API responses. They cover success, pagination, rate limits (403/429), server errors (422/5xx), malformed JSON, timeouts, and cancellation. No real API calls. Run with 'go test ./...' or 'go test -cover ./...'."},
+  {k:["docker","container","deploy","release"],a:"Docker: 'docker build -t trending-repos .' creates a distroless image with static binary, non-root user, no shell. Releases: pushing a version tag triggers GoReleaser via GitHub Actions, publishing archives for Linux/macOS/Windows (amd64/arm64) with checksums."},
+  {k:["cobra","framework","dependency","stdlib"],a:"TrendScope uses Cobra for CLI parsing and the Go standard library for HTTP, JSON, and time handling. The api/ and models/ packages are stdlib-only. Cobra provides flag parsing, help generation, and validation."},
+  {k:["color","output","table","format","terminal","ansi"],a:"TrendScope renders an aligned, colored table in the terminal. Colors auto-disable when output is piped. Use --no-color or set NO_COLOR env var for plain output. The formatter pads text first then applies color (since text/tabwriter miscounts ANSI bytes)."},
+  {k:["roadmap","challenge","project idea"],a:"TrendScope is a solution to the 'GitHub Trending CLI' challenge on roadmap.sh. It demonstrates Go CLI development, HTTP client design, pagination, error handling, and testing. You can upvote it on the roadmap.sh solutions page."},
+  {k:["developer","author","who","built","created","kalid","kthesword"],a:"TrendScope was built by Kthesword, a junior fullstack developer experienced in Go, Python, and web development. The project showcases clean Go architecture, typed errors, and production-ready CLI design."},
+  {k:["cross","compile","platform","windows","linux","mac"],a:"Cross-compile with GOOS/GOARCH: 'GOOS=linux GOARCH=amd64 go build -o dist/trending-repos-linux-amd64 .' — supports Linux, macOS (arm64), and Windows. The GoReleaser config handles multi-platform builds automatically."},
+  {k:["proxy","enterprise","env","environment"],a:"Supports standard proxy settings (HTTPS_PROXY/NO_PROXY). GITHUB_API_URL env var lets you point to a GitHub Enterprise Server instance. All environment variables are documented in the README."}
+];
+
+function toggleChat(){document.getElementById('chatPanel').classList.toggle('open')}
+
+function sendChat(){
+  const input=document.getElementById('chatInput');
+  const msg=input.value.trim();
+  if(!msg)return;
+  addMsg(msg,'user');
+  input.value='';
+  setTimeout(()=>{addMsg(getResponse(msg),'bot')},400);
+}
+
+function addMsg(text,type){
+  const div=document.createElement('div');
+  div.className='chat-msg '+type;
+  div.textContent=text;
+  const container=document.getElementById('chatMessages');
+  container.appendChild(div);
+  container.scrollTop=container.scrollHeight;
+}
+
+function getResponse(q){
+  const lower=q.toLowerCase();
+  let best=null,bestScore=0;
+  for(const entry of KB){
+    let score=0;
+    for(const k of entry.k){if(lower.includes(k))score++}
+    if(score>bestScore){bestScore=score;best=entry}
+  }
+  return best&&bestScore>0?best.a:"I can help with TrendScope's features, installation, usage, flags, architecture, rate limits, testing, Docker, and more. What would you like to know?";
+}
+</script>
+</body>
+</html>
